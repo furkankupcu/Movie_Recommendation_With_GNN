@@ -1,0 +1,13 @@
+# MovieLens verisi depoya eklenmez (lisans yeniden dağıtıma izin vermez)
+data/
+ml-latest-small/
+*.zip
+
+# Eğitilen model
+best_model.pt
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/
