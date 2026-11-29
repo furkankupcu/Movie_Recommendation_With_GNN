@@ -1,6 +1,6 @@
 # Movie Recommendation with Graph Neural Networks
 
-Kullanıcı–film puanlarını **iki parçalı bir graf** olarak modelleyip **Graph Convolutional Network (GCN)** ile puan tahmin eden ve kişiye özel film önerileri çıkaran bir öneri sistemi.
+A recommender system that models user–movie ratings as a **bipartite graph**, predicts ratings with a **Graph Convolutional Network (GCN)** and produces personalised movie recommendations.
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
@@ -9,61 +9,61 @@ Kullanıcı–film puanlarını **iki parçalı bir graf** olarak modelleyip **G
 
 ---
 
-## 📊 Sonuçlar
+## 📊 Results
 
-MovieLens Latest Small üzerinde, modelin **hiç görmediği %10'luk test** puanlarıyla. Tek bir veri ayrımı şanslı ya da şanssız olabileceği için ana sonuç **5 farklı tohumun** (her birinde veri ayrımı ve başlangıç değerleri farklı) ortalamasıdır:
+Measured on MovieLens Latest Small, on a **10% test split the model never sees**. A single data split can be lucky or unlucky, so the headline result is the average over **5 seeds** (each with a different data split and initialisation):
 
-| Model | Test RMSE ↓ (5 tohum, ort. ± std) | Basit modelden farkı |
+| Model | Test RMSE ↓ (5 seeds, mean ± std) | Improvement over bias baseline |
 |---|---|---|
-| Ortalama (herkese ~3.5 yıldız) | 1.0473 ± 0.0082 | — |
-| Kullanıcı + film eğilimi (bias) | 0.8762 ± 0.0079 | 0 |
-| GNN, sızıntılı eğitim (önceki yöntem) | 0.8725 ± 0.0058 | 0.0037 |
-| **GNN (bu proje)** | **0.8638 ± 0.0053** | **0.0125** |
+| Global mean (~3.5 stars for everyone) | 1.0473 ± 0.0082 | — |
+| User + movie bias | 0.8762 ± 0.0079 | 0 |
+| GNN, leaky training (previous method) | 0.8726 ± 0.0056 | 0.0037 |
+| **GNN (this project)** | **0.8637 ± 0.0053** | **0.0125** |
 
-- RMSE yıldız ölçeğindedir (0.5–5); 0.86, tahminin gerçek puandan ortalama ~0.86 yıldız saptığı anlamına gelir.
-- GNN, güçlü bir karşılaştırma modeli olan "kullanıcı + film eğilimi"ni **5 tohumun 5'inde** geçiyor. Kazanç ~%1.4 RMSE; küçük ama tutarlı.
-- Notebook'taki adım adım çalıştırma (tohum 42) test RMSE'si 0.8470 veriyor (basit model 0.8622). Bu tohum ortalamadan biraz şanslı; karşılaştırma için 5 tohumun ortalamasını kullanın.
+- RMSE is on the star scale (0.5–5): 0.86 means predictions are off by about 0.86 stars on average.
+- The GNN beats the strong "user + movie bias" baseline on **5 out of 5 seeds**. The gain is ~1.4% RMSE: small but consistent.
+- The step-by-step run in the notebook (seed 42) gives a test RMSE of 0.8470 (bias baseline 0.8622). That seed is a bit luckier than average; use the 5-seed average for comparisons.
 
-<img src="docs/training_curve.png" alt="Eğitim eğrisi" width="640">
+<img src="docs/training_curve.png" alt="Training curve" width="640">
 
-**Örnek öneriler** (kullanıcı 2; eğitim verisinde en az 20 kez puanlanmış ve kullanıcının izlemediği filmler arasından):
+**Example recommendations** (user 2; among movies the user has not rated that were rated at least 20 times in the training data):
 
-| # | Film | Tahmini puan |
+| # | Movie | Predicted rating |
 |---|---|---|
-| 1 | The Philadelphia Story (1940) | 4.48 |
-| 2 | Dr. Strangelove (1964) | 4.46 |
+| 1 | The Philadelphia Story (1940) | 4.47 |
+| 2 | Dr. Strangelove (1964) | 4.45 |
 | 3 | Lawrence of Arabia (1962) | 4.44 |
 | 4 | The Godfather (1972) | 4.41 |
 | 5 | Rear Window (1954) | 4.41 |
 
 ---
 
-## 🧭 Nasıl çalışır?
+## 🧭 How it works
 
 ```mermaid
 flowchart LR
-    R[("ratings.csv")] --> S["%80 eğitim<br/>%10 doğrulama<br/>%10 test"]
-    S -->|eğitim puanları| G["İki parçalı graf<br/>kullanıcı ⇄ film<br/>ağırlık = puan<br/>(eğitimde %30'u gizlenir)"]
-    G --> E["Kodlayıcı<br/>Embedding + 2 × GCNConv"]
-    E --> D["Kenar çözücü<br/>MLP([u, f, u×f]) + eğilimler"]
-    D --> P["Puan tahmini<br/>(0.5 – 5 yıldız)"]
-    P --> O["Top-K öneri<br/>(izlenmemiş filmler)"]
+    R[("ratings.csv")] --> S["80% train<br/>10% validation<br/>10% test"]
+    S -->|training ratings| G["Bipartite graph<br/>user ⇄ movie<br/>weight = rating<br/>(30% hidden during training)"]
+    G --> E["Encoder<br/>Embedding + 2 × GCNConv"]
+    E --> D["Edge decoder<br/>MLP([u, m, u×m]) + biases"]
+    D --> P["Rating prediction<br/>(0.5 – 5 stars)"]
+    P --> O["Top-K recommendations<br/>(unrated movies)"]
 ```
 
-1. **Veri ayrımı:** Puanlar rastgele %80 eğitim, %10 doğrulama ve %10 test olarak ayrılır. Graf yalnızca eğitim puanlarıyla kurulur; test puanları modele hiçbir aşamada sızmaz.
-2. **Graf:** Kullanıcılar ve filmler düğümdür, her puan iki yönlü bir kenardır ve puan kenar ağırlığı olarak kullanılır.
-3. **Kodlayıcı:** Her düğümün öğrenilen bir gömme vektörü (`nn.Embedding`, 128 boyut) vardır. İki `GCNConv` katmanı bu vektörü komşu düğümlerden gelen bilgiyle zenginleştirir; katman çıktılarının ortalaması alınır.
-4. **Kenar çözücü:** Bir kullanıcı–film çifti için `[kullanıcı, film, kullanıcı × film]` vektörlerinden küçük bir MLP ile puan tahmin edilir. Buna genel ortalama ile öğrenilen kullanıcı ve film eğilimleri eklenir.
-5. **Eğitim:** MSE kaybı, AdamW, dropout 0.5. **Sızıntısız eğitim:** Her epoch'ta eğitim puanlarının rastgele %30'u mesajlaşma grafından çıkarılır ve kayıp yalnızca bu puanlarda hesaplanır. Böylece model, tahmin edeceği puanı kenar ağırlığı olarak "görmeden" tahmin etmeyi öğrenir; değerlendirmedeki durumla aynı. Doğrulama ve testte eğitim grafının tamamı kullanılır. Doğrulama RMSE'si 20 epoch iyileşmezse eğitim durur ve en iyi model geri yüklenir.
-6. **Öneri:** Kullanıcının puanlamadığı her film için puan tahmin edilir. En az `min_ratings` kez puanlanmış filmler arasından en yüksek tahminliler önerilir.
+1. **Split:** Ratings are randomly split into 80% train, 10% validation and 10% test. The graph is built from training ratings only; test ratings never leak into the model.
+2. **Graph:** Users and movies are nodes, every rating is an undirected edge, and the rating is used as the edge weight.
+3. **Encoder:** Every node has a learned embedding (`nn.Embedding`, 128 dimensions). Two `GCNConv` layers enrich it with information from neighbouring nodes; the layer outputs are averaged.
+4. **Edge decoder:** For a user–movie pair, a small MLP predicts the rating from `[user, movie, user × movie]`. The global mean and learned user and movie biases are added.
+5. **Training:** MSE loss, AdamW, dropout 0.5. **Leak-free training:** in every epoch a random 30% of the training ratings are removed from the message-passing graph, and the loss is computed only on those ratings. The model thus learns to predict a rating without "seeing" it as an edge weight, which matches the situation at evaluation time. Validation and test use the full training graph. Training stops when the validation RMSE has not improved for 20 epochs, and the best model is restored.
+6. **Recommendation:** A rating is predicted for every movie the user has not rated. The highest-scoring movies among those rated at least `min_ratings` times are recommended.
 
 ---
 
-## 🚀 Çalıştırma
+## 🚀 Getting started
 
-### Veri seti
+### Dataset
 
-[MovieLens Latest Small](https://grouplens.org/datasets/movielens/latest/) veri setini GroupLens'ten indirin ve `data/` klasörüne açın:
+Download [MovieLens Latest Small](https://grouplens.org/datasets/movielens/latest/) from GroupLens and extract it into `data/`:
 
 ```bash
 mkdir -p data
@@ -77,13 +77,13 @@ curl -L -o data/ml-latest-small.zip https://files.grouplens.org/datasets/moviele
 unzip data/ml-latest-small.zip -d data
 ```
 
-Veri depoya eklenmez: MovieLens lisansı yeniden dağıtıma izin vermiyor. Notebook verinin yerini otomatik bulur:
+The data is not committed: the MovieLens licence does not allow redistribution. The notebook finds the data automatically:
 
-- Kaggle'da: `/kaggle/input/movielens100k`
-- Yerelde: `data/ml-latest-small`
-- Başka bir klasördeyse yolu `MOVIELENS_DIR` ortam değişkeniyle verin.
+- On Kaggle: `/kaggle/input/movielens100k`
+- Locally: `data/ml-latest-small`
+- Anywhere else: set the `MOVIELENS_DIR` environment variable.
 
-### Yerelde
+### Locally
 
 ```bash
 pip install -r requirements.txt
@@ -93,24 +93,24 @@ pip install -r requirements.txt
 jupyter notebook movie-recommendation-with-gnn.ipynb
 ```
 
-CPU'da ana eğitim yaklaşık 1 dakika, 5 tohumlu sağlamlık kontrolü (8. bölüm) yaklaşık 10 dakika sürer; GPU varsa otomatik kullanılır. Sağlamlık kontrolünü kısaltmak için `N_SEEDS` değerini düşürün.
+On a CPU the main training takes about 1 minute and the 5-seed robustness check (section 8) about 10 minutes; a GPU is used automatically if available. Lower `N_SEEDS` to shorten the robustness check.
 
 ### Kaggle / Colab
 
-Notebook'u yükleyin, ilk hücredeki `%pip install torch-geometric` satırının yorumunu kaldırın ve MovieLens veri setini ekleyin.
+Upload the notebook, uncomment the `%pip install torch-geometric` line in the first cell and add the MovieLens dataset.
 
 ---
 
-## 📁 Proje yapısı
+## 📁 Project structure
 
 ```text
-├── movie-recommendation-with-gnn.ipynb   # Veri, model, eğitim, sonuçlar, öneriler ve 5 tohumlu sağlamlık kontrolü
-├── docs/training_curve.png               # README görseli
+├── movie-recommendation-with-gnn.ipynb   # Data, model, training, results, recommendations and 5-seed robustness check
+├── docs/training_curve.png               # README image
 ├── requirements.txt
 └── README.md
 ```
 
-## 🙏 Teşekkür
+## 🙏 Acknowledgements
 
-- [MovieLens](https://grouplens.org/datasets/movielens/): F. Maxwell Harper ve Joseph A. Konstan. *The MovieLens Datasets: History and Context.* ACM TiiS 5, 4 (2015).
+- [MovieLens](https://grouplens.org/datasets/movielens/): F. Maxwell Harper and Joseph A. Konstan. *The MovieLens Datasets: History and Context.* ACM TiiS 5, 4 (2015).
 - [PyTorch Geometric](https://pyg.org/)
