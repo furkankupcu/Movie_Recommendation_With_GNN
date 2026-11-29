@@ -11,28 +11,30 @@ Kullanıcı–film puanlarını **iki parçalı bir graf** olarak modelleyip **G
 
 ## 📊 Sonuçlar
 
-MovieLens Latest Small üzerinde, modelin **hiç görmediği %10'luk test** puanlarıyla:
+MovieLens Latest Small üzerinde, modelin **hiç görmediği %10'luk test** puanlarıyla. Tek bir veri ayrımı şanslı ya da şanssız olabileceği için ana sonuç **5 farklı tohumun** (her birinde veri ayrımı ve başlangıç değerleri farklı) ortalamasıdır:
 
-| Model | Test RMSE ↓ | Test MAE ↓ |
+| Model | Test RMSE ↓ (5 tohum, ort. ± std) | Basit modelden farkı |
 |---|---|---|
-| Ortalama (herkese 3.5 yıldız) | 1.0376 | 0.8237 |
-| Kullanıcı + film eğilimi (bias) | 0.8622 | 0.6645 |
-| **GNN (bu proje)** | **0.8555** | **0.6531** |
+| Ortalama (herkese ~3.5 yıldız) | 1.0473 ± 0.0082 | — |
+| Kullanıcı + film eğilimi (bias) | 0.8762 ± 0.0079 | 0 |
+| GNN, sızıntılı eğitim (önceki yöntem) | 0.8725 ± 0.0058 | 0.0037 |
+| **GNN (bu proje)** | **0.8638 ± 0.0053** | **0.0125** |
+
+- RMSE yıldız ölçeğindedir (0.5–5); 0.86, tahminin gerçek puandan ortalama ~0.86 yıldız saptığı anlamına gelir.
+- GNN, güçlü bir karşılaştırma modeli olan "kullanıcı + film eğilimi"ni **5 tohumun 5'inde** geçiyor. Kazanç ~%1.4 RMSE; küçük ama tutarlı.
+- Notebook'taki adım adım çalıştırma (tohum 42) test RMSE'si 0.8470 veriyor (basit model 0.8622). Bu tohum ortalamadan biraz şanslı; karşılaştırma için 5 tohumun ortalamasını kullanın.
 
 <img src="docs/training_curve.png" alt="Eğitim eğrisi" width="640">
 
-- RMSE yıldız ölçeğindedir (0.5–5); 0.86, tahminin gerçek puandan ortalama ~0.86 yıldız saptığı anlamına gelir.
-- GNN, güçlü bir karşılaştırma modeli olan "kullanıcı + film eğilimi"ni **küçük ama tutarlı** bir farkla geçiyor: üç farklı tohumla (seed) test RMSE'si 0.855–0.859 arasında kaldı.
-
-**Örnek öneriler** (kullanıcı 2, eğitim verisinde en az 20 kez puanlanmış ve kullanıcının izlemediği filmler arasından):
+**Örnek öneriler** (kullanıcı 2; eğitim verisinde en az 20 kez puanlanmış ve kullanıcının izlemediği filmler arasından):
 
 | # | Film | Tahmini puan |
 |---|---|---|
-| 1 | Lawrence of Arabia (1962) | 4.45 |
-| 2 | The Philadelphia Story (1940) | 4.45 |
-| 3 | Life Is Beautiful (1997) | 4.41 |
-| 4 | The Manchurian Candidate (1962) | 4.39 |
-| 5 | Rear Window (1954) | 4.39 |
+| 1 | The Philadelphia Story (1940) | 4.48 |
+| 2 | Dr. Strangelove (1964) | 4.46 |
+| 3 | Lawrence of Arabia (1962) | 4.44 |
+| 4 | The Godfather (1972) | 4.41 |
+| 5 | Rear Window (1954) | 4.41 |
 
 ---
 
@@ -41,7 +43,7 @@ MovieLens Latest Small üzerinde, modelin **hiç görmediği %10'luk test** puan
 ```mermaid
 flowchart LR
     R[("ratings.csv")] --> S["%80 eğitim<br/>%10 doğrulama<br/>%10 test"]
-    S -->|eğitim puanları| G["İki parçalı graf<br/>kullanıcı ⇄ film<br/>ağırlık = puan"]
+    S -->|eğitim puanları| G["İki parçalı graf<br/>kullanıcı ⇄ film<br/>ağırlık = puan<br/>(eğitimde %30'u gizlenir)"]
     G --> E["Kodlayıcı<br/>Embedding + 2 × GCNConv"]
     E --> D["Kenar çözücü<br/>MLP([u, f, u×f]) + eğilimler"]
     D --> P["Puan tahmini<br/>(0.5 – 5 yıldız)"]
@@ -52,7 +54,7 @@ flowchart LR
 2. **Graf:** Kullanıcılar ve filmler düğümdür, her puan iki yönlü bir kenardır ve puan kenar ağırlığı olarak kullanılır.
 3. **Kodlayıcı:** Her düğümün öğrenilen bir gömme vektörü (`nn.Embedding`, 128 boyut) vardır. İki `GCNConv` katmanı bu vektörü komşu düğümlerden gelen bilgiyle zenginleştirir; katman çıktılarının ortalaması alınır.
 4. **Kenar çözücü:** Bir kullanıcı–film çifti için `[kullanıcı, film, kullanıcı × film]` vektörlerinden küçük bir MLP ile puan tahmin edilir. Buna genel ortalama ile öğrenilen kullanıcı ve film eğilimleri eklenir.
-5. **Eğitim:** MSE kaybı, AdamW, dropout 0.5. Doğrulama RMSE'si 20 epoch iyileşmezse eğitim durur ve en iyi model geri yüklenir.
+5. **Eğitim:** MSE kaybı, AdamW, dropout 0.5. **Sızıntısız eğitim:** Her epoch'ta eğitim puanlarının rastgele %30'u mesajlaşma grafından çıkarılır ve kayıp yalnızca bu puanlarda hesaplanır. Böylece model, tahmin edeceği puanı kenar ağırlığı olarak "görmeden" tahmin etmeyi öğrenir; değerlendirmedeki durumla aynı. Doğrulama ve testte eğitim grafının tamamı kullanılır. Doğrulama RMSE'si 20 epoch iyileşmezse eğitim durur ve en iyi model geri yüklenir.
 6. **Öneri:** Kullanıcının puanlamadığı her film için puan tahmin edilir. En az `min_ratings` kez puanlanmış filmler arasından en yüksek tahminliler önerilir.
 
 ---
@@ -91,7 +93,7 @@ pip install -r requirements.txt
 jupyter notebook movie-recommendation-with-gnn.ipynb
 ```
 
-CPU'da eğitim yaklaşık 1 dakika sürer; GPU varsa otomatik kullanılır.
+CPU'da ana eğitim yaklaşık 1 dakika, 5 tohumlu sağlamlık kontrolü (8. bölüm) yaklaşık 10 dakika sürer; GPU varsa otomatik kullanılır. Sağlamlık kontrolünü kısaltmak için `N_SEEDS` değerini düşürün.
 
 ### Kaggle / Colab
 
@@ -113,6 +115,8 @@ Notebook'u yükleyin, ilk hücredeki `%pip install torch-geometric` satırının
 | Normalize puan değişkeninin üzerine yazıldığı için geri ölçekleme işlevsizdi | "Estimated Rating: 0.48" gibi yıldız olmayan değerler gösteriliyordu | Tahminler doğrudan yıldız ölçeğinde |
 | Düğüm özellikleri `torch.eye(10.334)` ile kimlik matrisi olarak verilmişti | ~400 MB bellek | Aynı işi gören `nn.Embedding` |
 | Veri PySpark ile okunup hemen `.collect()` ile tek makineye çekiliyordu; RAPIDS ayarları eklentisi kurulmadığı için etkisizdi | Gereksiz JVM ve ~300 MB kurulum | pandas |
+| Eğitimde model, tahmin edeceği puanı mesajlaşmada kenar ağırlığı olarak görüyordu (düzeltilmiş ilk sürümde de) | Basit modele göre kazanç küçük ve tohuma bağlıydı (0.0037; bir tohumda basit model daha iyiydi) | Sızıntısız eğitim: kazanç 0.0125, 5 tohumun 5'inde |
+| Sonuç tek bir tohumla raporlanıyordu | Tohum 42 ortalamadan şanslı; fark olduğundan büyük görünüyordu | 5 tohumun ortalaması ve standart sapması |
 
 ---
 
@@ -120,12 +124,13 @@ Notebook'u yükleyin, ilk hücredeki `%pip install torch-geometric` satırının
 
 - Puanlar rastgele ayrıldı. Gerçek bir öneri sisteminde zamana göre ayrım (geçmişle eğitip gelecekle test) daha gerçekçi bir ölçüm verir.
 - Hiç puan vermemiş yeni kullanıcılar ve hiç puanlanmamış filmler için model tahmin yapamaz (soğuk başlangıç problemi).
-- Bu veri boyutunda GNN'in basit eğilim modeline göre kazancı küçük (~%0.8 RMSE). Daha büyük veri setlerinde graf yapısından gelen bilginin katkısı genellikle artar.
+- Bu veri boyutunda GNN'in basit eğilim modeline göre kazancı küçük (~%1.4 RMSE). Daha büyük veri setlerinde graf yapısından gelen bilginin katkısı genellikle artar.
+- Denenmedi: mini-batch eğitim, gizlenen kenar oranının (%30) taranması ve "ilk 10 öneri" gibi sıralama ölçüleri (Precision@K, NDCG). Model puan tahmini için eğitildi; sıralama kalitesi ayrıca ölçülmedi.
 
 ## 📁 Proje yapısı
 
 ```text
-├── movie-recommendation-with-gnn.ipynb   # Veri, model, eğitim, sonuçlar ve öneriler
+├── movie-recommendation-with-gnn.ipynb   # Veri, model, eğitim, sonuçlar, öneriler ve 5 tohumlu sağlamlık kontrolü
 ├── docs/training_curve.png               # README görseli
 ├── requirements.txt
 └── README.md
